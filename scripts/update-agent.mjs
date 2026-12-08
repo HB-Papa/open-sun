@@ -15,10 +15,12 @@
 //   SINCE              YYYY-MM-DD to search from (default: 14 days ago)
 //   MAX_NEW            most items to add per run (default: 12)
 //   CONTACT_EMAIL      sent to OpenAlex/Crossref as a courtesy (optional)
+//   DRY_RUN            set to 1 to print what would be added, without writing any files
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import matter from 'gray-matter';
+import { applyCrossrefRights, rightsFrom, sameUrl } from './update-agent-rights.mjs';
 
 const ROOT = process.cwd();
 const LIB = join(ROOT, 'content', 'library');
@@ -27,6 +29,7 @@ const today = new Date().toISOString().slice(0, 10);
 const since = process.env.SINCE || new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
 const MAX_NEW = Number(process.env.MAX_NEW || 12);
 const mailto = process.env.CONTACT_EMAIL || '';
+const DRY_RUN = !!process.env.DRY_RUN && process.env.DRY_RUN !== '0';
 const UA = `OpenSunUpdateAgent/1.0${mailto ? ` (mailto:${mailto})` : ''}`;
 
 // Keep in sync with lib/topics.ts.
@@ -107,26 +110,11 @@ async function getJson(url, label) {
 }
 
 // ---------- rights ----------
-// New files get the four rights fields described in docs/metadata/application-profile.md. A license is
-// written only when a harvester gives a creativecommons.org URL that names the version, because a bare
-// "cc-by" could be any version. Everything else is marked for a person to check.
-
-/** A creativecommons.org URL -> an SPDX identifier, for 4.0 licenses and CC0 1.0 only. */
-function spdxFromUrl(url) {
-  const s = String(url || '').toLowerCase().replace(/^http:/, 'https:');
-  if (/^https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0(\/|$)/.test(s)) return 'CC0-1.0';
-  const m = s.match(/^https:\/\/creativecommons\.org\/licenses\/(by(?:-nc)?(?:-sa|-nd)?)\/4\.0(\/|$)/);
-  return m ? `CC-${m[1].toUpperCase()}-4.0` : undefined;
-}
-
-/** The rights fields for a license URL, or "none" with a note saying what needs checking. */
-function rightsFrom(url, why) {
-  const license = spdxFromUrl(url);
-  if (license) return { license, rights_status: license === 'CC0-1.0' ? 'public-domain' : 'open-license' };
-  return { license: 'none', rights_status: 'in-copyright-free-to-read', access_note: `Needs checking: ${why}` };
-}
-
-const sameUrl = (a, b) => !!a && !!b && String(a).toLowerCase().replace(/^http:/, 'https:') === String(b).toLowerCase().replace(/^http:/, 'https:');
+// New files get the four rights fields described in docs/metadata/application-profile.md. The helpers
+// (spdxFromUrl, rightsFrom, applyCrossrefRights) live in update-agent-rights.mjs. A license is written only
+// from a creativecommons.org URL that names the version, because a bare "cc-by" could be any version.
+// OpenAlex and DOAJ rarely give one, so each of their items is looked up in Crossref by DOI before it is
+// written (crossrefRights, below). Everything else is marked for a person to check.
 
 /** OpenAlex location versions -> NISO terms. "submittedVersion" is OpenAlex's default for repository copies, so it is not trusted. */
 const OPENALEX_VERSION = { publishedVersion: 'VoR', acceptedVersion: 'AM' };
@@ -255,6 +243,22 @@ async function fromCrossref() {
     await sleep(1200); // Crossref asks for gentle pacing
   }
   return out;
+}
+
+/**
+ * For an OpenAlex or DOAJ item with a DOI and no license yet, read its Crossref record and take the license
+ * from there. The item keeps its "Needs checking:" note when Crossref has nothing usable or can't be reached.
+ */
+let lastCrossrefLookup = 0;
+async function crossrefRights(c) {
+  if (!c.doi || c.rights.license !== 'none' || c.source === 'Crossref') return c;
+  // Crossref asks for gentle pacing: at most one lookup a second.
+  const wait = lastCrossrefLookup + 1000 - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastCrossrefLookup = Date.now();
+  const url = `https://api.crossref.org/works/${encodeURIComponent(c.doi)}${mailto ? `?mailto=${encodeURIComponent(mailto)}` : ''}`;
+  const data = await getJson(url, `Crossref ${c.doi}`);
+  return applyCrossrefRights(c, data?.message);
 }
 
 // ---------- Claude drafts ----------
@@ -438,9 +442,15 @@ async function main() {
       skipped.push(c);
       continue;
     }
-    const slug = slugFor(c, taken);
-    writeFileSync(join(LIB, `${slug}.md`), fileFor(c, d));
-    added.push({ slug, c, drafted: !!d });
+    const item = await crossrefRights(c);
+    const slug = slugFor(item, taken);
+    if (DRY_RUN) {
+      const r = item.rights;
+      console.log(`- ${slug} (${item.source}): ${r.license}, ${r.rights_status}${item.version ? `, ${item.version}` : ''}${r.access_note ? `. ${r.access_note}` : ''}`);
+    } else {
+      writeFileSync(join(LIB, `${slug}.md`), fileFor(item, d));
+    }
+    added.push({ slug, c: item, drafted: !!d });
   }
 
   const lines = [
@@ -455,6 +465,10 @@ async function main() {
     ...added.map(({ slug, c, drafted }) => `- [ ] \`content/library/${slug}.md\`: [${c.title}](${c.url}) (${c.source}${drafted ? '' : ', no draft summary'})`),
   ];
   if (skipped.length) lines.push('', `<details><summary>${skipped.length} result(s) judged off-topic and skipped</summary>`, '', ...skipped.map((c) => `- [${c.title}](${c.url})`), '', '</details>');
+  if (DRY_RUN) {
+    console.log(`Dry run: ${added.length} item(s) would be added. No files written.`);
+    return;
+  }
   writeFileSync(REPORT, lines.join('\n') + '\n');
   console.log(`Added ${added.length} draft item(s). Report written to .update-agent-report.md`);
 }
