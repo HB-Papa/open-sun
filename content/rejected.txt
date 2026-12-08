@@ -22,15 +22,6 @@
 # Setiawan et al., "Electric vehicle adoption and life cycle energy inequality across countries" (2026)
 10.1007/s43621-026-04320-4
 
-# Library batch 2026-12-07. Rejected by the owner.
-# Colombo, Mereu & Stevanato, "Socio-technical challenges…" (2026): flagged, summary still not approved after one revision.
-10.1007/978-3-032-32371-2_1
-# Păunescu et al., "Intergenerational Dynamics in Sustainability and the Green Transition…" (2026): flagged, summary still not approved after one revision.
-10.24818/EA/2026/S20/1660
-# Singh, "Decolonizing ecocriticism…" (2026): questionable venue (prefix 10.33545, not in DOAJ).
-10.33545/26648717.2026.v8.i10a.927
-# Lutfiyani, "CSR, Ecological Justice, And Sustainable Energy…" (2026): questionable venue (IJSSHR, not in DOAJ).
-10.47191/ijsshr/v9-i11-71
 # Library batch 2026-12-07, rejected by the owner.
 # Colombo, Mereu & Stevanato, "Socio-technical challenges…" (2026): flagged, summary still not approved after one revision.
 10.1007/978-3-032-32371-2_1
