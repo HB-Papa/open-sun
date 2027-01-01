@@ -1,0 +1,5 @@
+# Items whose link the monthly collection audit should not check.
+# One library file name per line (with or without .md). The item stays on the site.
+
+# The PINS journal site (journals.ac.za) stopped responding in December 2026. Skipped at the owner's request, 2027-01-01.
+wood-2022-just-stories-climate-apartheid.md
