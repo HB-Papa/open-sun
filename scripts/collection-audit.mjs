@@ -64,10 +64,11 @@ async function checkLink(url) {
     }
   }
 }
-// Blocked bots (403), servers with incomplete certificate chains, and
-// cookie-based redirects usually still open fine in a browser, so they are
+// Blocked bots (403, or 405 from publishers such as the IMF and Edward Elgar
+// that refuse automated requests), servers with incomplete certificate chains,
+// and cookie-based redirects usually still open fine in a browser, so they are
 // warnings rather than failures.
-const isLinkWarning = (status) => status === 403 || /CERT|VERIFY|SELF_SIGNED|redirect count/i.test(String(status));
+const isLinkWarning = (status) => status === 403 || status === 405 || /CERT|VERIFY|SELF_SIGNED|redirect count/i.test(String(status));
 
 const isEmpty = (v) => v === undefined || v === null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0);
 const cleanDoi = (d) => String(d).trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').replace(/^doi:\s*/, '');
