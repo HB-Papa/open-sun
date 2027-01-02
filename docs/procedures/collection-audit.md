@@ -8,6 +8,8 @@ The audit checks every file in `content/library/` and writes a report. It change
 - **By hand on GitHub:** Actions, then "Monthly collection audit", then "Run workflow".
 - **On your computer:** `npm run audit`. Add `-- --no-links` to skip the link checks and work offline.
 
+To stop the audit checking one item's link while keeping the item on the site, add its file name to `content/audit-skip-links.txt` with a comment saying why. The summary line counts the skipped links.
+
 ## Reading the issue
 
 1. Read the summary line. It gives the number of failures and warnings.

@@ -5,7 +5,7 @@
 //        npm run audit -- --no-links   (offline: skips the network checks)
 // Environment:
 //   AUDIT_REPORT   optional path to also write the report to
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import matter from 'gray-matter';
 // The controlled lists and checks for license, rights_status, version and access_note. Node runs the .ts file directly.
@@ -156,11 +156,18 @@ function duplicates(keyOf, label) {
 duplicates((d) => (d.doi ? cleanDoi(d.doi) : ''), 'DOI');
 duplicates((d) => normTitle(d.title), 'title');
 
-// Links.
+// Links. Items listed in content/audit-skip-links.txt (one file name per line,
+// # for comments) are left out of the link check on the owner's say-so.
+const skipFile = join(ROOT, 'content', 'audit-skip-links.txt');
+const skipLinks = new Set(
+  existsSync(skipFile)
+    ? readFileSync(skipFile, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => (l.endsWith('.md') ? l : `${l}.md`))
+    : [],
+);
 let linksChecked = 0;
 if (!NO_LINKS) {
   const results = await Promise.all(
-    items.filter(({ data }) => !isEmpty(data.url)).map(async ({ f, data }) => ({ f, url: String(data.url), ...(await checkLink(String(data.url))) })),
+    items.filter(({ f, data }) => !isEmpty(data.url) && !skipLinks.has(f)).map(async ({ f, data }) => ({ f, url: String(data.url), ...(await checkLink(String(data.url))) })),
   );
   linksChecked = results.length;
   for (const r of results) {
@@ -200,7 +207,9 @@ const report = [
   `# Collection audit: ${today}`,
   '',
   `**${failures.length} failure${failures.length === 1 ? '' : 's'}, ${warnings.length} warning${warnings.length === 1 ? '' : 's'}** across ${files.length} items. ${
-    NO_LINKS ? 'Links were not checked (`--no-links`).' : `${linksChecked} links checked.`
+    NO_LINKS
+      ? 'Links were not checked (`--no-links`).'
+      : `${linksChecked} links checked${skipLinks.size ? ` (${skipLinks.size} skipped, listed in \`content/audit-skip-links.txt\`)` : ''}.`
   }`,
   '',
   '## Failures',
